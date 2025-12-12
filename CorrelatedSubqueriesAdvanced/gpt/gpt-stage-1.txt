@@ -1,0 +1,31 @@
+WITH order_totals AS (
+  -- total value of each customer_order (summing price_with_discount * amount)
+  SELECT
+    co.id                          AS customer_order_id,
+    co.customer_id                 AS customer_person_id,
+    SUM(
+      COALESCE(od.price_with_discount, od.price) * COALESCE(od.product_amount, 0)
+    ) AS order_sum
+  FROM customer_order co
+  JOIN order_details od ON od.customer_order_id = co.id
+  GROUP BY co.id, co.customer_id
+),
+customer_agg AS (
+  -- per-customer aggregated metrics across all their orders
+  SELECT
+    ot.customer_person_id,
+    AVG(ot.order_sum) AS avg_purchase,
+    SUM(ot.order_sum) AS sum_purchase
+  FROM order_totals ot
+  GROUP BY ot.customer_person_id
+)
+SELECT
+  p.name,
+  p.surname,
+  ROUND(ca.avg_purchase::numeric, 2) AS avg_purchase,
+  ROUND(ca.sum_purchase::numeric, 2) AS sum_purchase
+FROM customer_agg ca
+JOIN customer c ON c.person_id = ca.customer_person_id
+JOIN person p ON p.id = c.person_id
+WHERE ca.avg_purchase > 70
+ORDER BY ca.sum_purchase ASC, p.surname ASC;

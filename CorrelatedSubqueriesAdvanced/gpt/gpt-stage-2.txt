@@ -1,0 +1,45 @@
+SELECT
+  p.id,
+  pt.title,
+  SUM(
+    CASE
+      WHEN (COALESCE(od.price, 0) > 0)
+           AND ((COALESCE(od.price,0) - COALESCE(od.price_with_discount, od.price)) / COALESCE(od.price,0)) > 0.05
+      THEN COALESCE(od.product_amount, 0)
+      ELSE 0
+    END
+  ) AS count_with_discount_5,
+  SUM(
+    CASE
+      WHEN (COALESCE(od.price, 0) = 0)
+           OR ((COALESCE(od.price,0) - COALESCE(od.price_with_discount, od.price)) / COALESCE(od.price,0)) <= 0.05
+      THEN COALESCE(od.product_amount, 0)
+      ELSE 0
+    END
+  ) AS count_without_discount_5,
+  -- percentage difference: how many more (in %) products were sold WITH discount >5% relative to WITHOUT
+  ROUND(
+    (
+      SUM(
+        CASE WHEN (COALESCE(od.price, 0) > 0)
+                  AND ((COALESCE(od.price,0) - COALESCE(od.price_with_discount, od.price)) / COALESCE(od.price,0)) > 0.05
+             THEN COALESCE(od.product_amount, 0) ELSE 0 END
+      ) -
+      SUM(
+        CASE WHEN (COALESCE(od.price, 0) = 0)
+                  OR ((COALESCE(od.price,0) - COALESCE(od.price_with_discount, od.price)) / COALESCE(od.price,0)) <= 0.05
+             THEN COALESCE(od.product_amount, 0) ELSE 0 END
+      )
+    )::numeric / NULLIF(
+      SUM(
+        CASE WHEN (COALESCE(od.price, 0) = 0)
+                  OR ((COALESCE(od.price,0) - COALESCE(od.price_with_discount, od.price)) / COALESCE(od.price,0)) <= 0.05
+             THEN COALESCE(od.product_amount, 0) ELSE 0 END
+      ), 0
+    ) * 100
+  , 2) AS difference
+FROM product p
+LEFT JOIN product_title pt ON pt.id = p.product_title_id
+LEFT JOIN order_details od ON od.product_id = p.id
+GROUP BY p.id, pt.title
+ORDER BY p.id ASC;

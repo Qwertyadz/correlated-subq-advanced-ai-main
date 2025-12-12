@@ -1,0 +1,30 @@
+WITH sales_by_title_manufacturer AS (
+  -- total sold quantity per (product_title, manufacturer)
+  SELECT
+    pt.id                       AS product_title_id,
+    pt.title,
+    p.manufacturer_id,
+    SUM(COALESCE(od.product_amount,0)) AS qty_sold
+  FROM product_title pt
+  JOIN product p ON p.product_title_id = pt.id
+  LEFT JOIN order_details od ON od.product_id = p.id
+  GROUP BY pt.id, pt.title, p.manufacturer_id
+),
+ranked_manufacturers AS (
+  -- rank manufacturers per title by quantity sold desc
+  SELECT
+    sbtm.*,
+    ROW_NUMBER() OVER (PARTITION BY sbtm.product_title_id ORDER BY sbtm.qty_sold DESC NULLS LAST) AS rn
+  FROM sales_by_title_manufacturer sbtm
+)
+SELECT
+  pt.id               AS product_id,
+  pt.title,
+  m.id                AS manufacturer_id,
+  m.name              AS manufacturer
+FROM product_title pt
+LEFT JOIN ranked_manufacturers rm
+  ON rm.product_title_id = pt.id AND rm.rn = 1
+LEFT JOIN manufacturer m
+  ON m.id = rm.manufacturer_id
+ORDER BY pt.id ASC;
